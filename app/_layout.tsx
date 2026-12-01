@@ -16,6 +16,7 @@ export default function RootLayout() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="nuevo-viaje" options={{ title: 'Nuevo viaje' }} />
         <Stack.Screen name="viaje/[id]" options={{ title: 'Viaje' }} />
+        <Stack.Screen name="lugar" options={{ title: 'Lugar' }} />
       </Stack>
     </>
   );

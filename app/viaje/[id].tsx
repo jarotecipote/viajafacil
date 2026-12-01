@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
-import { ScrollView, View, Text, StyleSheet, ActivityIndicator } from 'react-native';
-import { useLocalSearchParams, Stack } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { ScrollView, View, Text, StyleSheet, ActivityIndicator, Pressable } from 'react-native';
+import { useLocalSearchParams, Stack, useRouter, useFocusEffect } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../src/theme';
-import { Trip, getTrip } from '../../src/db';
+import { Trip, Place, getTrip, listPlaces } from '../../src/db';
 import { formatDate, daysBetween } from '../../src/dates';
+import { getCategory } from '../../src/categories';
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
@@ -16,22 +18,35 @@ function Row({ label, value }: { label: string; value: string }) {
 
 export default function DetalleViaje() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
   const [trip, setTrip] = useState<Trip | null>(null);
+  const [places, setPlaces] = useState<Place[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    getTrip(Number(id))
-      .then(setTrip)
-      .finally(() => setLoading(false));
-  }, [id]);
+  useFocusEffect(
+    useCallback(() => {
+      (async () => {
+        try {
+          setTrip(await getTrip(Number(id)));
+          setPlaces(await listPlaces(Number(id)));
+          setError(null);
+        } catch {
+          setError('No se pudieron cargar los datos del viaje.');
+        } finally {
+          setLoading(false);
+        }
+      })();
+    }, [id])
+  );
 
   if (loading) return <ActivityIndicator style={{ marginTop: 40 }} color={colors.turquoise} />;
-  if (!trip) return <Text style={{ padding: 24, color: colors.muted }}>No se encontró el viaje.</Text>;
+  if (!trip) return <Text style={{ padding: 24, color: colors.muted }}>{error ?? 'No se encontró el viaje.'}</Text>;
 
   const days = daysBetween(trip.startDate, trip.endDate) + 1;
 
   return (
-    <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={{ padding: 16 }}>
+    <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
       <Stack.Screen options={{ title: trip.name }} />
       <View style={s.card}>
         <Text style={s.title}>{trip.name}</Text>
@@ -42,9 +57,33 @@ export default function DetalleViaje() {
         <Row label="Presupuesto" value={trip.budget !== null ? `${trip.budget} €` : 'Sin indicar'} />
         {trip.description ? <Row label="Descripción" value={trip.description} /> : null}
       </View>
-      <View style={[s.card, { marginTop: 14 }]}>
-        <Text style={s.soon}>Lugares, itinerario y diario de este viaje se añadirán en las siguientes fases.</Text>
-      </View>
+
+      <Text style={s.section}>Lugares del viaje</Text>
+      <Pressable style={s.addBtn} onPress={() => router.push({ pathname: '/lugar', params: { tripId: String(trip.id) } })}>
+        <Ionicons name="add-circle" size={26} color={colors.white} />
+        <Text style={s.addText}>Añadir lugar</Text>
+      </Pressable>
+
+      {places.length === 0 && <Text style={s.empty}>Todavía no has añadido ningún lugar a este viaje.</Text>}
+      {places.map((p) => {
+        const cat = getCategory(p.category);
+        return (
+          <Pressable
+            key={p.id}
+            style={s.place}
+            onPress={() => router.push({ pathname: '/lugar', params: { tripId: String(trip.id), placeId: String(p.id) } })}
+          >
+            <View style={[s.placeIcon, { backgroundColor: cat.color }]}>
+              <Ionicons name={cat.icon} size={22} color={colors.white} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.placeName}>{p.name}</Text>
+              <Text style={s.placeSub}>{cat.label}{p.address ? ` · ${p.address}` : ''}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={colors.muted} />
+          </Pressable>
+        );
+      })}
     </ScrollView>
   );
 }
@@ -56,5 +95,12 @@ const s = StyleSheet.create({
   row: { paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.border },
   rowLabel: { fontSize: 12, color: colors.muted, fontWeight: '600' },
   rowValue: { fontSize: 16, color: colors.text, marginTop: 2 },
-  soon: { fontSize: 14, color: colors.muted, lineHeight: 20 },
+  section: { fontSize: 18, fontWeight: '700', color: colors.text, marginTop: 22, marginBottom: 10 },
+  addBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.turquoise, borderRadius: 16, paddingVertical: 15, marginBottom: 12 },
+  addText: { color: colors.white, fontSize: 17, fontWeight: '700' },
+  empty: { color: colors.muted, fontSize: 14 },
+  place: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.white, borderRadius: 16, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: colors.border },
+  placeIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  placeName: { fontSize: 16, fontWeight: '700', color: colors.text },
+  placeSub: { fontSize: 13, color: colors.muted, marginTop: 1 },
 });

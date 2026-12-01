@@ -3,10 +3,10 @@ import { View, Text, FlatList, Pressable, StyleSheet, Alert } from 'react-native
 import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../src/theme';
-import { Trip, listTrips, deleteTrip } from '../../src/db';
+import { Trip, listTrips, deleteTrip, countPlaces } from '../../src/db';
 import { formatDate, todayISO, daysBetween } from '../../src/dates';
 
-function TripCard({ trip, onOpen, onDelete }: { trip: Trip; onOpen: () => void; onDelete: () => void }) {
+function TripCard({ trip, places, onOpen, onDelete }: { trip: Trip; places: number; onOpen: () => void; onDelete: () => void }) {
   return (
     <Pressable style={s.card} onPress={onOpen}>
       <View style={s.cardIcon}>
@@ -18,6 +18,7 @@ function TripCard({ trip, onOpen, onDelete }: { trip: Trip; onOpen: () => void; 
         <Text style={s.cardSub}>
           {formatDate(trip.startDate)} - {formatDate(trip.endDate)}
         </Text>
+        <Text style={s.cardSub}>{places === 1 ? '1 lugar guardado' : `${places} lugares guardados`}</Text>
       </View>
       <Pressable hitSlop={12} onPress={onDelete}>
         <Ionicons name="trash-outline" size={22} color={colors.danger} />
@@ -29,11 +30,13 @@ function TripCard({ trip, onOpen, onDelete }: { trip: Trip; onOpen: () => void; 
 export default function Inicio() {
   const router = useRouter();
   const [trips, setTrips] = useState<Trip[]>([]);
+  const [counts, setCounts] = useState<Record<number, number>>({});
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
       setTrips(await listTrips());
+      setCounts(await countPlaces());
       setError(null);
     } catch {
       setError('No se pudieron cargar los viajes.');
@@ -107,13 +110,13 @@ export default function Inicio() {
             <Text style={s.section}>Mis viajes</Text>
             {upcoming.length === 0 && <Text style={s.empty}>No hay viajes próximos.</Text>}
             {upcoming.map((t) => (
-              <TripCard key={t.id} trip={t} onOpen={() => open(t)} onDelete={() => confirmDelete(t)} />
+              <TripCard key={t.id} trip={t} places={counts[t.id] ?? 0} onOpen={() => open(t)} onDelete={() => confirmDelete(t)} />
             ))}
 
             <Text style={s.section}>Viajes anteriores</Text>
             {past.length === 0 && <Text style={s.empty}>No hay viajes anteriores.</Text>}
             {past.map((t) => (
-              <TripCard key={t.id} trip={t} onOpen={() => open(t)} onDelete={() => confirmDelete(t)} />
+              <TripCard key={t.id} trip={t} places={counts[t.id] ?? 0} onOpen={() => open(t)} onDelete={() => confirmDelete(t)} />
             ))}
           </View>
         }
