@@ -1,0 +1,40 @@
+name: Compilar APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Instalar dependencias
+        run: npm install --legacy-peer-deps
+      - name: Alinear versiones de Expo
+        run: npx expo install --fix -- --legacy-peer-deps
+      - name: Generar proyecto Android
+        run: npx expo prebuild --platform android --no-install
+      - name: Compilar APK
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon
+      - name: Renombrar APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk ViajaFacil.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ViajaFacil-apk
+          path: ViajaFacil.apk
+      - name: Publicar APK en Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: ViajaFácil APK ${{ github.run_number }}
+          files: ViajaFacil.apk
