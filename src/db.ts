@@ -47,6 +47,11 @@ export function getDb() {
           FOREIGN KEY (tripId) REFERENCES trips(id) ON DELETE CASCADE
         );
       `);
+      const cols = await db.getAllAsync<{ name: string }>('PRAGMA table_info(places)');
+      const have = new Set(cols.map((c) => c.name));
+      for (const [n, t] of [['website', 'TEXT'], ['openingHours', 'TEXT'], ['osmId', 'TEXT']]) {
+        if (!have.has(n)) await db.execAsync(`ALTER TABLE places ADD COLUMN ${n} ${t}`);
+      }
       return db;
     })();
   }
@@ -91,6 +96,9 @@ export type Place = {
   isFavorite: number;
   visited: number;
   createdAt: string;
+  website: string | null;
+  openingHours: string | null;
+  osmId: string | null;
 };
 
 export type PlaceInput = {
@@ -98,6 +106,12 @@ export type PlaceInput = {
   category: string;
   address: string | null;
   notes: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  source?: string;
+  website?: string | null;
+  openingHours?: string | null;
+  osmId?: string | null;
 };
 
 export async function listPlaces(tripId: number): Promise<Place[]> {
@@ -121,8 +135,21 @@ export async function getPlace(id: number): Promise<Place | null> {
 export async function createPlace(tripId: number, p: PlaceInput): Promise<number> {
   const db = await getDb();
   const r = await db.runAsync(
-    'INSERT INTO places (tripId, name, category, address, notes, source, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    [tripId, p.name, p.category, p.address, p.notes, 'manual', new Date().toISOString()]
+    'INSERT INTO places (tripId, name, category, address, notes, latitude, longitude, source, website, openingHours, osmId, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [
+      tripId,
+      p.name,
+      p.category,
+      p.address,
+      p.notes,
+      p.latitude ?? null,
+      p.longitude ?? null,
+      p.source ?? 'manual',
+      p.website ?? null,
+      p.openingHours ?? null,
+      p.osmId ?? null,
+      new Date().toISOString(),
+    ]
   );
   return r.lastInsertRowId;
 }
@@ -135,4 +162,10 @@ export async function updatePlace(id: number, p: PlaceInput) {
 export async function deletePlace(id: number) {
   const db = await getDb();
   await db.runAsync('DELETE FROM places WHERE id = ?', [id]);
+}
+
+export async function listOsmIds(tripId: number): Promise<string[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<{ osmId: string }>('SELECT osmId FROM places WHERE tripId = ? AND osmId IS NOT NULL', [tripId]);
+  return rows.map((r) => r.osmId);
 }

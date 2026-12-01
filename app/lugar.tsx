@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ScrollView, View, Text, TextInput, Pressable, StyleSheet, Alert, KeyboardAvoidingView, Platform } from 'react-native';
+import { ScrollView, View, Text, TextInput, Pressable, StyleSheet, Alert, KeyboardAvoidingView, Platform, Linking } from 'react-native';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../src/theme';
@@ -14,6 +14,8 @@ export default function LugarForm() {
   const [category, setCategory] = useState('monumento');
   const [address, setAddress] = useState('');
   const [notes, setNotes] = useState('');
+  const [website, setWebsite] = useState<string | null>(null);
+  const [hours, setHours] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -25,6 +27,8 @@ export default function LugarForm() {
         setCategory(p.category);
         setAddress(p.address ?? '');
         setNotes(p.notes ?? '');
+        setWebsite(p.website);
+        setHours(p.openingHours);
       })
       .catch(() => Alert.alert('Error', 'No se pudo cargar el lugar.'));
   }, [placeId]);
@@ -87,6 +91,13 @@ export default function LugarForm() {
         <Text style={[s.label, { marginTop: 14 }]}>Notas (opcional)</Text>
         <TextInput style={[s.input, { height: 100, textAlignVertical: 'top' }]} value={notes} onChangeText={setNotes} multiline placeholder="Horarios, ideas, qué quieres ver..." placeholderTextColor={colors.muted} />
 
+        {hours ? <Text style={s.info}>Horario: {hours}</Text> : null}
+        {website ? (
+          <Pressable onPress={() => Linking.openURL(/^https?:\/\//i.test(website) ? website : `https://${website}`).catch(() => Alert.alert('No se pudo abrir el enlace'))}>
+            <Text style={[s.info, { color: colors.primary, textDecorationLine: 'underline' }]}>Abrir página web</Text>
+          </Pressable>
+        ) : null}
+
         <Pressable style={[s.btn, saving && { opacity: 0.6 }]} onPress={save} disabled={saving}>
           <Text style={s.btnText}>{saving ? 'Guardando...' : editing ? 'Guardar cambios' : 'Añadir al viaje'}</Text>
         </Pressable>
@@ -107,6 +118,7 @@ const s = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 9 },
   chipText: { fontSize: 14, fontWeight: '600', color: colors.text },
+  info: { fontSize: 14, color: colors.text, marginTop: 14 },
   btn: { backgroundColor: colors.turquoise, borderRadius: 16, paddingVertical: 16, alignItems: 'center', marginTop: 22 },
   btnText: { color: colors.white, fontSize: 17, fontWeight: '700' },
   delBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 16, paddingVertical: 14, marginTop: 12, borderWidth: 1, borderColor: colors.danger },
