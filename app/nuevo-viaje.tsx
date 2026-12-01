@@ -3,7 +3,7 @@ import { ScrollView, View, Text, TextInput, Pressable, StyleSheet, Alert, Keyboa
 import { useRouter } from 'expo-router';
 import { colors } from '../src/theme';
 import { createTrip } from '../src/db';
-import { parseDate } from '../src/dates';
+import DateField from '../src/DateField';
 
 function Field(props: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; keyboard?: 'default' | 'numeric'; multiline?: boolean }) {
   return (
@@ -36,10 +36,10 @@ export default function NuevoViaje() {
   const save = async () => {
     if (!name.trim()) return Alert.alert('Falta el nombre', 'Escribe un nombre para el viaje.');
     if (!destination.trim()) return Alert.alert('Falta el destino', 'Escribe la ciudad o destino.');
-    const startISO = parseDate(start);
-    const endISO = parseDate(end);
-    if (!startISO) return Alert.alert('Fecha de inicio no válida', 'Usa el formato DD/MM/AAAA, por ejemplo 15/07/2027.');
-    if (!endISO) return Alert.alert('Fecha de fin no válida', 'Usa el formato DD/MM/AAAA, por ejemplo 20/07/2027.');
+    const startISO = start;
+    const endISO = end;
+    if (!startISO) return Alert.alert('Falta la fecha de inicio', 'Pulsa en la fecha de inicio y elígela en el calendario.');
+    if (!endISO) return Alert.alert('Falta la fecha de fin', 'Pulsa en la fecha de fin y elígela en el calendario.');
     if (endISO < startISO) return Alert.alert('Fechas incorrectas', 'La fecha de fin no puede ser anterior a la de inicio.');
     const n = parseInt(travelers, 10);
     if (!n || n < 1) return Alert.alert('Viajeros', 'Indica al menos 1 viajero.');
@@ -72,8 +72,15 @@ export default function NuevoViaje() {
       <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
         <Field label="Nombre del viaje" value={name} onChange={setName} placeholder="Ej.: Escapada a Roma" />
         <Field label="Ciudad o destino" value={destination} onChange={setDestination} placeholder="Ej.: Roma" />
-        <Field label="Fecha de inicio (DD/MM/AAAA)" value={start} onChange={setStart} placeholder="15/07/2027" keyboard="numeric" />
-        <Field label="Fecha de fin (DD/MM/AAAA)" value={end} onChange={setEnd} placeholder="20/07/2027" keyboard="numeric" />
+        <DateField
+          label="Fecha de inicio"
+          value={start}
+          onChange={(iso) => {
+            setStart(iso);
+            if (!end || end < iso) setEnd(iso);
+          }}
+        />
+        <DateField label="Fecha de fin" value={end} onChange={setEnd} minimumISO={start || undefined} />
         <Field label="Número de viajeros" value={travelers} onChange={setTravelers} keyboard="numeric" />
         <Field label="Presupuesto aproximado en € (opcional)" value={budget} onChange={setBudget} placeholder="800" keyboard="numeric" />
         <Field label="Descripción (opcional)" value={description} onChange={setDescription} multiline />

@@ -25,3 +25,12 @@ export function daysBetween(fromISO: string, toISO: string): number {
   const b = new Date(toISO + 'T00:00:00').getTime();
   return Math.round((b - a) / 86400000);
 }
+
+export function isoToDate(iso: string): Date {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+export function dateToISO(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
