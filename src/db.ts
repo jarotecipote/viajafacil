@@ -49,7 +49,23 @@ export function getDb() {
       `);
       const cols = await db.getAllAsync<{ name: string }>('PRAGMA table_info(places)');
       const have = new Set(cols.map((c) => c.name));
-      for (const [n, t] of [['website', 'TEXT'], ['openingHours', 'TEXT'], ['osmId', 'TEXT']]) {
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS photos (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          placeId INTEGER NOT NULL,
+          uri TEXT NOT NULL,
+          createdAt TEXT NOT NULL
+        );
+      `);
+      for (const [n, t] of [
+        ['website', 'TEXT'],
+        ['openingHours', 'TEXT'],
+        ['osmId', 'TEXT'],
+        ['dayNumber', 'INTEGER'],
+        ['dayOrder', 'INTEGER'],
+        ['visitedAt', 'TEXT'],
+        ['diaryNote', 'TEXT'],
+      ]) {
         if (!have.has(n)) await db.execAsync(`ALTER TABLE places ADD COLUMN ${n} ${t}`);
       }
       return db;
@@ -79,6 +95,7 @@ export async function createTrip(t: Omit<Trip, 'id' | 'createdAt'>): Promise<num
 
 export async function deleteTrip(id: number) {
   const db = await getDb();
+  await db.runAsync('DELETE FROM photos WHERE placeId IN (SELECT id FROM places WHERE tripId = ?)', [id]);
   await db.runAsync('DELETE FROM places WHERE tripId = ?', [id]);
   await db.runAsync('DELETE FROM trips WHERE id = ?', [id]);
 }
@@ -99,6 +116,10 @@ export type Place = {
   website: string | null;
   openingHours: string | null;
   osmId: string | null;
+  dayNumber: number | null;
+  dayOrder: number | null;
+  visitedAt: string | null;
+  diaryNote: string | null;
 };
 
 export type PlaceInput = {
@@ -161,6 +182,7 @@ export async function updatePlace(id: number, p: PlaceInput) {
 
 export async function deletePlace(id: number) {
   const db = await getDb();
+  await db.runAsync('DELETE FROM photos WHERE placeId = ?', [id]);
   await db.runAsync('DELETE FROM places WHERE id = ?', [id]);
 }
 
@@ -173,4 +195,79 @@ export async function listOsmIds(tripId: number): Promise<string[]> {
 export async function updatePlaceCoords(id: number, latitude: number, longitude: number) {
   const db = await getDb();
   await db.runAsync('UPDATE places SET latitude = ?, longitude = ? WHERE id = ?', [latitude, longitude, id]);
+}
+
+// ---------- Itinerario ----------
+export async function assignPlaceToDay(placeId: number, day: number) {
+  const db = await getDb();
+  const row = await db.getFirstAsync<{ m: number | null }>(
+    'SELECT MAX(dayOrder) AS m FROM places WHERE dayNumber = ? AND tripId = (SELECT tripId FROM places WHERE id = ?)',
+    [day, placeId]
+  );
+  await db.runAsync('UPDATE places SET dayNumber = ?, dayOrder = ? WHERE id = ?', [day, (row?.m ?? 0) + 1, placeId]);
+}
+
+export async function unassignPlace(placeId: number) {
+  const db = await getDb();
+  await db.runAsync('UPDATE places SET dayNumber = NULL, dayOrder = NULL WHERE id = ?', [placeId]);
+}
+
+export async function saveDayOrder(ids: number[]) {
+  const db = await getDb();
+  for (let i = 0; i < ids.length; i++) {
+    await db.runAsync('UPDATE places SET dayOrder = ? WHERE id = ?', [i + 1, ids[i]]);
+  }
+}
+
+// ---------- Favoritos ----------
+export type FavoritePlace = Place & { tripName: string };
+
+export async function setFavorite(id: number, value: boolean) {
+  const db = await getDb();
+  await db.runAsync('UPDATE places SET isFavorite = ? WHERE id = ?', [value ? 1 : 0, id]);
+}
+
+export async function listFavorites(): Promise<FavoritePlace[]> {
+  const db = await getDb();
+  return db.getAllAsync<FavoritePlace>(
+    'SELECT places.*, trips.name AS tripName FROM places JOIN trips ON trips.id = places.tripId WHERE places.isFavorite = 1 ORDER BY trips.startDate ASC, places.name ASC'
+  );
+}
+
+// ---------- Diario ----------
+export type Photo = { id: number; placeId: number; uri: string; createdAt: string };
+
+export async function setVisited(id: number, value: boolean) {
+  const db = await getDb();
+  await db.runAsync('UPDATE places SET visited = ?, visitedAt = ? WHERE id = ?', [value ? 1 : 0, value ? new Date().toISOString() : null, id]);
+}
+
+export async function updateDiaryNote(id: number, note: string | null) {
+  const db = await getDb();
+  await db.runAsync('UPDATE places SET diaryNote = ? WHERE id = ?', [note, id]);
+}
+
+export async function listVisited(tripId: number): Promise<Place[]> {
+  const db = await getDb();
+  return db.getAllAsync<Place>('SELECT * FROM places WHERE tripId = ? AND visited = 1 ORDER BY visitedAt DESC', [tripId]);
+}
+
+export async function listPhotos(placeId: number): Promise<Photo[]> {
+  const db = await getDb();
+  return db.getAllAsync<Photo>('SELECT * FROM photos WHERE placeId = ? ORDER BY id ASC', [placeId]);
+}
+
+export async function listPhotosForTrip(tripId: number): Promise<Photo[]> {
+  const db = await getDb();
+  return db.getAllAsync<Photo>('SELECT photos.* FROM photos JOIN places ON places.id = photos.placeId WHERE places.tripId = ? ORDER BY photos.id ASC', [tripId]);
+}
+
+export async function addPhoto(placeId: number, uri: string) {
+  const db = await getDb();
+  await db.runAsync('INSERT INTO photos (placeId, uri, createdAt) VALUES (?, ?, ?)', [placeId, uri, new Date().toISOString()]);
+}
+
+export async function deletePhoto(id: number) {
+  const db = await getDb();
+  await db.runAsync('DELETE FROM photos WHERE id = ?', [id]);
 }

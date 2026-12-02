@@ -58,6 +58,12 @@ export default function DetalleViaje() {
         {trip.description ? <Row label="Descripción" value={trip.description} /> : null}
       </View>
 
+      <Pressable style={s.diaryBtn} onPress={() => router.push({ pathname: '/diario', params: { tripId: String(trip.id) } })}>
+        <Ionicons name="book" size={22} color={colors.primary} />
+        <Text style={s.diaryText}>Diario de viaje</Text>
+        <Ionicons name="chevron-forward" size={20} color={colors.muted} />
+      </Pressable>
+
       <Text style={s.section}>Lugares del viaje</Text>
       <Pressable style={s.addBtn} onPress={() => router.push({ pathname: '/lugar', params: { tripId: String(trip.id) } })}>
         <Ionicons name="add-circle" size={26} color={colors.white} />
@@ -80,6 +86,8 @@ export default function DetalleViaje() {
               <Text style={s.placeName}>{p.name}</Text>
               <Text style={s.placeSub}>{cat.label}{p.address ? ` · ${p.address}` : ''}</Text>
             </View>
+            {p.visited === 1 && <Ionicons name="checkmark-circle" size={20} color={colors.turquoise} />}
+            {p.isFavorite === 1 && <Ionicons name="heart" size={18} color={colors.danger} />}
             <Ionicons name="chevron-forward" size={20} color={colors.muted} />
           </Pressable>
         );
@@ -95,6 +103,8 @@ const s = StyleSheet.create({
   row: { paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.border },
   rowLabel: { fontSize: 12, color: colors.muted, fontWeight: '600' },
   rowValue: { fontSize: 16, color: colors.text, marginTop: 2 },
+  diaryBtn: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.white, borderRadius: 16, padding: 16, marginTop: 14, borderWidth: 1, borderColor: colors.border },
+  diaryText: { flex: 1, fontSize: 16, fontWeight: '700', color: colors.primary },
   section: { fontSize: 18, fontWeight: '700', color: colors.text, marginTop: 22, marginBottom: 10 },
   addBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.turquoise, borderRadius: 16, paddingVertical: 15, marginBottom: 12 },
   addText: { color: colors.white, fontSize: 17, fontWeight: '700' },

@@ -17,6 +17,12 @@
         {
           "locationWhenInUsePermission": "ViajaFácil usa tu ubicación para mostrarla en el mapa."
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "ViajaFácil accede a tus fotos para añadirlas al diario de viaje."
+        }
       ]
     ],
     "experiments": {

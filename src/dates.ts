@@ -34,3 +34,14 @@ export function isoToDate(iso: string): Date {
 export function dateToISO(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
+
+export function addDaysISO(iso: string, n: number): string {
+  const d = isoToDate(iso);
+  d.setDate(d.getDate() + n);
+  return dateToISO(d);
+}
+
+const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+export function weekdayShort(iso: string): string {
+  return DIAS[isoToDate(iso).getDay()];
+}
