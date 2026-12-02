@@ -11,6 +11,7 @@ import {
 import { searchByName, SearchError } from '../src/search';
 import { openDirections } from '../src/maps';
 import { pickAndStorePhotos, removePhotoFile } from '../src/photos';
+import WikiCard from '../src/WikiCard';
 
 export default function LugarForm() {
   const { tripId, placeId } = useLocalSearchParams<{ tripId: string; placeId?: string }>();
@@ -21,6 +22,8 @@ export default function LugarForm() {
   const [address, setAddress] = useState('');
   const [notes, setNotes] = useState('');
   const [website, setWebsite] = useState<string | null>(null);
+  const [wikipedia, setWikipedia] = useState<string | null>(null);
+  const [wikidata, setWikidata] = useState<string | null>(null);
   const [hours, setHours] = useState<string | null>(null);
   const [coords, setCoords] = useState<{ lat: number; lon: number } | null>(null);
   const [fav, setFav] = useState(false);
@@ -40,6 +43,8 @@ export default function LugarForm() {
         setAddress(p.address ?? '');
         setNotes(p.notes ?? '');
         setWebsite(p.website);
+        setWikipedia(p.wikipedia);
+        setWikidata(p.wikidata);
         setHours(p.openingHours);
         if (p.latitude !== null && p.longitude !== null) setCoords({ lat: p.latitude, lon: p.longitude });
         setFav(p.isFavorite === 1);
@@ -178,6 +183,7 @@ export default function LugarForm() {
         }}
       />
       <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+        {editing && (wikipedia || wikidata) ? <WikiCard wikipedia={wikipedia} wikidata={wikidata} /> : null}
         <Text style={s.label}>Nombre del lugar</Text>
         <TextInput style={s.input} value={name} onChangeText={setName} placeholder="Ej.: Museo del Prado" placeholderTextColor={colors.muted} />
 

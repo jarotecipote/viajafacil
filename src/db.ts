@@ -66,6 +66,8 @@ export function getDb() {
         ['dayOrder', 'INTEGER'],
         ['visitedAt', 'TEXT'],
         ['diaryNote', 'TEXT'],
+        ['wikipedia', 'TEXT'],
+        ['wikidata', 'TEXT'],
       ]) {
         if (!have.has(n)) await db.execAsync(`ALTER TABLE places ADD COLUMN ${n} ${t}`);
       }
@@ -132,6 +134,8 @@ export type Place = {
   dayOrder: number | null;
   visitedAt: string | null;
   diaryNote: string | null;
+  wikipedia: string | null;
+  wikidata: string | null;
 };
 
 export type PlaceInput = {
@@ -145,6 +149,8 @@ export type PlaceInput = {
   website?: string | null;
   openingHours?: string | null;
   osmId?: string | null;
+  wikipedia?: string | null;
+  wikidata?: string | null;
 };
 
 export async function listPlaces(tripId: number): Promise<Place[]> {
@@ -168,7 +174,7 @@ export async function getPlace(id: number): Promise<Place | null> {
 export async function createPlace(tripId: number, p: PlaceInput): Promise<number> {
   const db = await getDb();
   const r = await db.runAsync(
-    'INSERT INTO places (tripId, name, category, address, notes, latitude, longitude, source, website, openingHours, osmId, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO places (tripId, name, category, address, notes, latitude, longitude, source, website, openingHours, osmId, wikipedia, wikidata, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     [
       tripId,
       p.name,
@@ -181,6 +187,8 @@ export async function createPlace(tripId: number, p: PlaceInput): Promise<number
       p.website ?? null,
       p.openingHours ?? null,
       p.osmId ?? null,
+      p.wikipedia ?? null,
+      p.wikidata ?? null,
       new Date().toISOString(),
     ]
   );

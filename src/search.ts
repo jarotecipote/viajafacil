@@ -15,6 +15,8 @@ export type FoundPlace = {
   osmId: string;
   notable: boolean;
   distanceM?: number;
+  wikipedia?: string | null;
+  wikidata?: string | null;
 };
 
 export class SearchError extends Error {}
@@ -72,7 +74,7 @@ function categoryFromNominatim(cls: string, type: string): string {
 export async function searchByName(query: string): Promise<FoundPlace[]> {
   await throttle();
   const url =
-    'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=10&accept-language=es&q=' +
+    'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&extratags=1&limit=10&accept-language=es&q=' +
     encodeURIComponent(query);
   const data = await fetchJson(url, { headers: { 'User-Agent': UA, 'Accept-Language': 'es' } });
   if (!Array.isArray(data)) return [];
@@ -91,9 +93,11 @@ export async function searchByName(query: string): Promise<FoundPlace[]> {
         address: rest || null,
         latitude: parseFloat(d.lat),
         longitude: parseFloat(d.lon),
-        website: null,
-        openingHours: null,
-        notable: false,
+        website: d.extratags?.website ?? null,
+        openingHours: d.extratags?.opening_hours ?? null,
+        notable: !!(d.extratags?.wikidata || d.extratags?.wikipedia),
+        wikipedia: d.extratags?.wikipedia ?? null,
+        wikidata: d.extratags?.wikidata ?? null,
       };
     });
 }
@@ -197,6 +201,8 @@ function parseElements(elements: any[], classify: Classifier, center?: { lat: nu
       website: tags.website || tags['contact:website'] || null,
       openingHours: tags.opening_hours || null,
       notable: !!(tags.wikidata || tags.wikipedia),
+      wikipedia: tags.wikipedia || null,
+      wikidata: tags.wikidata || null,
       distanceM: center ? distanceMeters(center.lat, center.lon, elLat, elLon) : undefined,
     };
     if (seen.has(dedupe)) {
@@ -234,7 +240,7 @@ export async function searchAround(lat: number, lon: number, categories: string[
   if (lines.length === 0) return [];
   const data = await overpass(`[out:json][timeout:30];(${lines.join('')});out center 300;`);
   const elements: any[] = Array.isArray(data?.elements) ? data.elements : [];
-  const out = parseElements(elements, (tags) => categories.find((c) => matches(tags, OSM_FILTERS[c] ?? [])) ?? null);
+  const out = parseElements(elements, (tags) => categories.find((c) => matches(tags, OSM_FILTERS[c] ?? [])) ?? null, { lat, lon });
   out.sort((a, b) => Number(b.notable) - Number(a.notable) || a.name.localeCompare(b.name, 'es'));
   return out.slice(0, 60);
 }
