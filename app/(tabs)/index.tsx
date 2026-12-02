@@ -3,7 +3,8 @@ import { View, Text, FlatList, Pressable, StyleSheet, Alert } from 'react-native
 import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../src/theme';
-import { Trip, listTrips, deleteTrip, countPlaces } from '../../src/db';
+import { Trip, listTrips, deleteTrip, countPlaces, listPhotosForTrip } from '../../src/db';
+import { removePhotoFile } from '../../src/photos';
 import { formatDate, todayISO, daysBetween } from '../../src/dates';
 
 function TripCard({ trip, places, onOpen, onDelete }: { trip: Trip; places: number; onOpen: () => void; onDelete: () => void }) {
@@ -61,7 +62,13 @@ export default function Inicio() {
         text: 'Eliminar',
         style: 'destructive',
         onPress: async () => {
-          await deleteTrip(t.id);
+          try {
+            const photos = await listPhotosForTrip(t.id);
+            await deleteTrip(t.id);
+            photos.forEach((p) => removePhotoFile(p.uri));
+          } catch {
+            Alert.alert('Error', 'No se pudo eliminar el viaje.');
+          }
           load();
         },
       },

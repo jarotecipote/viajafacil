@@ -7,7 +7,11 @@
     "scheme": "viajafacil",
     "userInterfaceStyle": "light",
     "android": {
-      "package": "com.viajafacil.app"
+      "package": "com.viajafacil.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#1565C0"
+      }
     },
     "plugins": [
       "expo-router",
@@ -27,6 +31,7 @@
     ],
     "experiments": {
       "typedRoutes": false
-    }
+    },
+    "icon": "./assets/icon.png"
   }
 }

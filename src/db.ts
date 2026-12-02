@@ -1,4 +1,5 @@
 import * as SQLite from 'expo-sqlite';
+import { daysBetween } from './dates';
 
 export type Trip = {
   id: number;
@@ -91,6 +92,17 @@ export async function createTrip(t: Omit<Trip, 'id' | 'createdAt'>): Promise<num
     [t.name, t.destination, t.startDate, t.endDate, t.travelers, t.budget, t.description, new Date().toISOString()]
   );
   return r.lastInsertRowId;
+}
+
+export async function updateTrip(id: number, t: Omit<Trip, 'id' | 'createdAt'>) {
+  const db = await getDb();
+  await db.runAsync(
+    'UPDATE trips SET name = ?, destination = ?, startDate = ?, endDate = ?, travelers = ?, budget = ?, description = ? WHERE id = ?',
+    [t.name, t.destination, t.startDate, t.endDate, t.travelers, t.budget, t.description, id]
+  );
+  // Si el viaje se acorta, los lugares asignados a días que ya no existen quedan sin asignar.
+  const days = daysBetween(t.startDate, t.endDate) + 1;
+  await db.runAsync('UPDATE places SET dayNumber = NULL, dayOrder = NULL WHERE tripId = ? AND dayNumber > ?', [id, days]);
 }
 
 export async function deleteTrip(id: number) {

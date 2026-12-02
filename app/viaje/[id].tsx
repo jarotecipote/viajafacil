@@ -47,7 +47,16 @@ export default function DetalleViaje() {
 
   return (
     <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
-      <Stack.Screen options={{ title: trip.name }} />
+      <Stack.Screen
+        options={{
+          title: trip.name,
+          headerRight: () => (
+            <Pressable hitSlop={10} onPress={() => router.push({ pathname: '/nuevo-viaje', params: { id: String(trip.id) } })}>
+              <Ionicons name="create-outline" size={26} color="#FFFFFF" />
+            </Pressable>
+          ),
+        }}
+      />
       <View style={s.card}>
         <Text style={s.title}>{trip.name}</Text>
         <Text style={s.dest}>{trip.destination}</Text>
