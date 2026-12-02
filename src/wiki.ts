@@ -11,7 +11,7 @@ export type WikiInfo = {
   lang: string;
 };
 
-const UA = 'ViajaFacil/1.0 (app personal de viajes para Android)';
+export const UA = 'ViajaFacil/1.0 (app personal de viajes para Android)';
 
 let active = 0;
 const queue: (() => void)[] = [];
@@ -121,6 +121,11 @@ export function useWiki(wikipedia: string | null | undefined, wikidata: string |
     };
   }, [wikipedia, wikidata]);
   return info;
+}
+
+// Wikimedia solo sirve miniaturas en tamaños estándar; las del resto de tamaños pueden rechazarse.
+export function standardThumb(url: string): string {
+  return url.replace(/\/(\d+)px-([^\/]+)$/, '/500px-$2');
 }
 
 export function shortText(text: string, max: number): string {

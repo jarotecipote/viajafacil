@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { View, Text, Image, Pressable, StyleSheet, Linking, Alert } from 'react-native';
+import { View, Text, Pressable, StyleSheet, Linking, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from './theme';
 import { getCategory } from './categories';
 import { FoundPlace, formatDistance } from './search';
 import { openDirections } from './maps';
 import { useWiki, shortText } from './wiki';
+import RemoteImage from './RemoteImage';
 
 type Props = {
   place: FoundPlace;
@@ -26,17 +27,20 @@ export default function ResultCard({ place: p, big, added, selected, onToggleSel
   const wiki = useWiki(p.wikipedia, p.wikidata);
   const cat = getCategory(p.category);
   const photo = wiki?.thumbnail ?? null;
+  const iconBadge = (
+    <View style={[s.icon, { backgroundColor: cat.color }]}>
+      <Ionicons name={cat.icon} size={20} color={colors.white} />
+    </View>
+  );
 
   return (
     <View style={[s.card, selected && s.cardSel]}>
-      {big && photo ? <Image source={{ uri: photo }} style={s.banner} resizeMode="cover" /> : null}
+      {big && photo ? <RemoteImage uri={photo} style={s.banner} /> : null}
       <Pressable style={s.top} onPress={() => setOpen(!open)}>
         {!big && photo ? (
-          <Image source={{ uri: photo }} style={s.thumb} resizeMode="cover" />
+          <RemoteImage uri={photo} style={s.thumb} fallback={iconBadge} />
         ) : (
-          <View style={[s.icon, { backgroundColor: cat.color }]}>
-            <Ionicons name={cat.icon} size={20} color={colors.white} />
-          </View>
+          iconBadge
         )}
         <View style={{ flex: 1 }}>
           <Text style={s.name}>{p.name}</Text>

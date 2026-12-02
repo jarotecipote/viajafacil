@@ -1,6 +1,7 @@
-import { View, Text, Image, Pressable, StyleSheet, Linking } from 'react-native';
+import { View, Text, Pressable, StyleSheet, Linking } from 'react-native';
 import { colors } from './theme';
 import { useWiki, shortText } from './wiki';
+import RemoteImage from './RemoteImage';
 
 // Foto y descripción de Wikipedia para un lugar (si existe). No muestra nada si no hay información.
 export default function WikiCard({ wikipedia, wikidata }: { wikipedia: string | null; wikidata: string | null }) {
@@ -8,7 +9,9 @@ export default function WikiCard({ wikipedia, wikidata }: { wikipedia: string | 
   if (!info) return null;
   return (
     <View style={s.box}>
-      {info.thumbnail ? <Image source={{ uri: info.thumbnail }} style={s.img} resizeMode="cover" /> : null}
+      {info.thumbnail ? (
+        <RemoteImage uri={info.thumbnail} style={s.img} fallback={<Text style={s.src}>No se ha podido cargar la foto.</Text>} />
+      ) : null}
       <Text style={s.text}>{shortText(info.extract, 700)}</Text>
       {info.url ? (
         <Pressable onPress={() => Linking.openURL(info.url as string).catch(() => {})}>
