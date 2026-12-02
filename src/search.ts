@@ -14,6 +14,7 @@ export type FoundPlace = {
   openingHours: string | null;
   osmId: string;
   notable: boolean;
+  distanceM?: number;
 };
 
 export class SearchError extends Error {}
@@ -168,19 +169,9 @@ async function overpass(query: string): Promise<any> {
   throw lastErr;
 }
 
-// Lugares de interés alrededor de unas coordenadas.
-export async function searchAround(lat: number, lon: number, categories: string[], radius = 6000): Promise<FoundPlace[]> {
-  const lines: string[] = [];
-  categories.forEach((c) => {
-    (OSM_FILTERS[c] ?? []).forEach(([k, re]) => {
-      lines.push(`nwr["${k}"~"${re}"]["name"](around:${radius},${lat},${lon});`);
-    });
-  });
-  if (lines.length === 0) return [];
-  const q = `[out:json][timeout:30];(${lines.join('')});out center 300;`;
-  const data = await overpass(q);
-  const elements: any[] = Array.isArray(data?.elements) ? data.elements : [];
+type Classifier = (tags: Record<string, string>) => string | null;
 
+function parseElements(elements: any[], classify: Classifier, center?: { lat: number; lon: number }): FoundPlace[] {
   const seen = new Set<string>();
   const out: FoundPlace[] = [];
   for (const el of elements) {
@@ -189,7 +180,8 @@ export async function searchAround(lat: number, lon: number, categories: string[
     const elLon = el.lon ?? el.center?.lon;
     const name = tags['name:es'] || tags.name;
     if (!name || elLat === undefined || elLon === undefined) continue;
-    const category = categories.find((c) => matches(tags, OSM_FILTERS[c] ?? [])) ?? categories[0];
+    const category = classify(tags);
+    if (!category) continue;
     const dedupe = `${name.toLowerCase()}|${category}`;
     const osmId = `${el.type}/${el.id}`;
     const street = [tags['addr:street'], tags['addr:housenumber']].filter(Boolean).join(' ');
@@ -205,6 +197,7 @@ export async function searchAround(lat: number, lon: number, categories: string[
       website: tags.website || tags['contact:website'] || null,
       openingHours: tags.opening_hours || null,
       notable: !!(tags.wikidata || tags.wikipedia),
+      distanceM: center ? distanceMeters(center.lat, center.lon, elLat, elLon) : undefined,
     };
     if (seen.has(dedupe)) {
       const idx = out.findIndex((o) => `${o.name.toLowerCase()}|${o.category}` === dedupe);
@@ -214,6 +207,49 @@ export async function searchAround(lat: number, lon: number, categories: string[
     seen.add(dedupe);
     out.push(found);
   }
+  return out;
+}
+
+export function distanceMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371000;
+  const rad = (x: number) => (x * Math.PI) / 180;
+  const dLat = rad(lat2 - lat1);
+  const dLon = rad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return Math.round(2 * R * Math.asin(Math.sqrt(a)));
+}
+
+export function formatDistance(m: number): string {
+  return m < 1000 ? `${m} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`;
+}
+
+// Lugares de interés alrededor de unas coordenadas.
+export async function searchAround(lat: number, lon: number, categories: string[], radius = 6000): Promise<FoundPlace[]> {
+  const lines: string[] = [];
+  categories.forEach((c) => {
+    (OSM_FILTERS[c] ?? []).forEach(([k, re]) => {
+      lines.push(`nwr["${k}"~"${re}"]["name"](around:${radius},${lat},${lon});`);
+    });
+  });
+  if (lines.length === 0) return [];
+  const data = await overpass(`[out:json][timeout:30];(${lines.join('')});out center 300;`);
+  const elements: any[] = Array.isArray(data?.elements) ? data.elements : [];
+  const out = parseElements(elements, (tags) => categories.find((c) => matches(tags, OSM_FILTERS[c] ?? [])) ?? null);
   out.sort((a, b) => Number(b.notable) - Number(a.notable) || a.name.localeCompare(b.name, 'es'));
   return out.slice(0, 60);
+}
+
+const NEARBY_FILTERS: Record<string, F[]> = {
+  hotel: [['tourism', '^(hotel|hostel|guest_house|motel|apartment)$']],
+  restaurante: [['amenity', '^(restaurant)$']],
+};
+
+// Hoteles o restaurantes cerca de unas coordenadas, ordenados por distancia.
+export async function searchNearby(lat: number, lon: number, kind: 'hotel' | 'restaurante', radius: number): Promise<FoundPlace[]> {
+  const lines = NEARBY_FILTERS[kind].map(([k, re]) => `nwr["${k}"~"${re}"]["name"](around:${radius},${lat},${lon});`);
+  const data = await overpass(`[out:json][timeout:30];(${lines.join('')});out center 300;`);
+  const elements: any[] = Array.isArray(data?.elements) ? data.elements : [];
+  const out = parseElements(elements, (tags) => (matches(tags, NEARBY_FILTERS[kind]) ? kind : null), { lat, lon });
+  out.sort((a, b) => (a.distanceM ?? 0) - (b.distanceM ?? 0));
+  return out.slice(0, 40);
 }

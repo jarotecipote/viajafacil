@@ -4,20 +4,27 @@ import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../src/theme';
 import { CATEGORIES, getCategory } from '../../src/categories';
-import { Trip, listTrips, createPlace, listOsmIds } from '../../src/db';
+import { Trip, Place, listTrips, listPlaces, createPlace, listOsmIds } from '../../src/db';
 import { todayISO } from '../../src/dates';
-import { FoundPlace, SearchError, searchByName, geocodeCity, searchAround } from '../../src/search';
+import { FoundPlace, SearchError, searchByName, geocodeCity, searchAround, searchNearby, formatDistance } from '../../src/search';
+import { openDirections } from '../../src/maps';
 
 const AUTO_CATEGORIES = CATEGORIES.filter((c) => c.id !== 'hotel' && c.id !== 'restaurante');
+type Mode = 'nombre' | 'ciudad' | 'cerca';
+const RADII = [1000, 2000, 5000];
 
 export default function Descubrir() {
   const [trips, setTrips] = useState<Trip[]>([]);
   const [tripId, setTripId] = useState<number | null>(null);
-  const [mode, setMode] = useState<'nombre' | 'ciudad'>('nombre');
+  const [mode, setMode] = useState<Mode>('nombre');
   const [query, setQuery] = useState('');
   const [nearDest, setNearDest] = useState(true);
   const [city, setCity] = useState('');
   const [cats, setCats] = useState<string[]>(['monumento', 'museo']);
+  const [kind, setKind] = useState<'hotel' | 'restaurante'>('hotel');
+  const [radius, setRadius] = useState(2000);
+  const [centerId, setCenterId] = useState<number | null>(null); // null = destino del viaje
+  const [tripPlaces, setTripPlaces] = useState<Place[]>([]);
   const [results, setResults] = useState<FoundPlace[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,8 +56,12 @@ export default function Descubrir() {
   useEffect(() => {
     if (tripId === null) return;
     listOsmIds(tripId).then(setAdded).catch(() => setAdded([]));
+    listPlaces(tripId)
+      .then((ps) => setTripPlaces(ps.filter((p) => p.latitude !== null && p.longitude !== null)))
+      .catch(() => setTripPlaces([]));
     const t = trips.find((x) => x.id === tripId);
     if (t) setCity(t.destination);
+    setCenterId(null);
     setResults([]);
     setSearched(false);
     setError(null);
@@ -67,12 +78,25 @@ export default function Descubrir() {
         const q = query.trim();
         if (!q) return Alert.alert('Falta el nombre', 'Escribe el nombre del lugar que buscas.');
         found = await searchByName(nearDest ? `${q}, ${trip.destination}` : q);
-      } else {
+      } else if (mode === 'ciudad') {
         const c = city.trim();
         if (!c) return Alert.alert('Falta la ciudad', 'Escribe la ciudad que quieres explorar.');
         if (cats.length === 0) return Alert.alert('Elige categorías', 'Marca al menos una categoría.');
         const pos = await geocodeCity(c);
         found = await searchAround(pos.lat, pos.lon, cats);
+      } else {
+        let lat: number;
+        let lon: number;
+        const center = tripPlaces.find((p) => p.id === centerId);
+        if (center) {
+          lat = center.latitude as number;
+          lon = center.longitude as number;
+        } else {
+          const pos = await geocodeCity(trip.destination);
+          lat = pos.lat;
+          lon = pos.lon;
+        }
+        found = await searchNearby(lat, lon, kind, radius);
       }
       setResults(found);
       setSearched(true);
@@ -101,6 +125,9 @@ export default function Descubrir() {
         osmId: p.osmId,
       });
       setAdded((a) => [...a, p.osmId]);
+      listPlaces(trip.id)
+        .then((ps) => setTripPlaces(ps.filter((x) => x.latitude !== null && x.longitude !== null)))
+        .catch(() => {});
     } catch {
       Alert.alert('Error', 'No se pudo añadir el lugar al viaje.');
     }
@@ -123,6 +150,12 @@ export default function Descubrir() {
     );
   }
 
+  const modeBtn = (m: Mode, label: string) => (
+    <Pressable style={[s.mode, mode === m && s.modeOn]} onPress={() => { setMode(m); setResults([]); setSearched(false); setError(null); }}>
+      <Text style={[s.modeText, mode === m && { color: colors.white }]}>{label}</Text>
+    </Pressable>
+  );
+
   return (
     <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
       <Text style={s.label}>Añadir lugares a este viaje</Text>
@@ -135,15 +168,12 @@ export default function Descubrir() {
       </ScrollView>
 
       <View style={s.modes}>
-        <Pressable style={[s.mode, mode === 'nombre' && s.modeOn]} onPress={() => setMode('nombre')}>
-          <Text style={[s.modeText, mode === 'nombre' && { color: colors.white }]}>Buscar por nombre</Text>
-        </Pressable>
-        <Pressable style={[s.mode, mode === 'ciudad' && s.modeOn]} onPress={() => setMode('ciudad')}>
-          <Text style={[s.modeText, mode === 'ciudad' && { color: colors.white }]}>Explorar ciudad</Text>
-        </Pressable>
+        {modeBtn('nombre', 'Por nombre')}
+        {modeBtn('ciudad', 'Explorar')}
+        {modeBtn('cerca', 'Hoteles y comer')}
       </View>
 
-      {mode === 'nombre' ? (
+      {mode === 'nombre' && (
         <View>
           <TextInput style={s.input} value={query} onChangeText={setQuery} placeholder="Ej.: Museo del Prado" placeholderTextColor={colors.muted} returnKeyType="search" onSubmitEditing={run} />
           <View style={s.switchRow}>
@@ -151,7 +181,9 @@ export default function Descubrir() {
             <Switch value={nearDest} onValueChange={setNearDest} trackColor={{ true: colors.turquoise }} />
           </View>
         </View>
-      ) : (
+      )}
+
+      {mode === 'ciudad' && (
         <View>
           <TextInput style={s.input} value={city} onChangeText={setCity} placeholder="Ciudad" placeholderTextColor={colors.muted} />
           <Text style={[s.label, { marginTop: 12 }]}>Categorías</Text>
@@ -169,6 +201,43 @@ export default function Descubrir() {
         </View>
       )}
 
+      {mode === 'cerca' && (
+        <View>
+          <Text style={s.label}>¿Qué buscas?</Text>
+          <View style={s.chips}>
+            {(['hotel', 'restaurante'] as const).map((k) => {
+              const c = getCategory(k);
+              const on = kind === k;
+              return (
+                <Pressable key={k} style={[s.chip, on && { backgroundColor: c.color, borderColor: c.color }]} onPress={() => setKind(k)}>
+                  <Ionicons name={c.icon} size={16} color={on ? colors.white : c.color} />
+                  <Text style={[s.chipText, on && { color: colors.white }]}>{k === 'hotel' ? 'Hoteles' : 'Restaurantes'}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Text style={[s.label, { marginTop: 12 }]}>Cerca de</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            <Pressable style={[s.tripChip, centerId === null && s.tripChipOn]} onPress={() => setCenterId(null)}>
+              <Text style={[s.tripChipText, centerId === null && { color: colors.white }]}>Destino: {trip?.destination}</Text>
+            </Pressable>
+            {tripPlaces.map((p) => (
+              <Pressable key={p.id} style={[s.tripChip, centerId === p.id && s.tripChipOn]} onPress={() => setCenterId(p.id)}>
+                <Text style={[s.tripChipText, centerId === p.id && { color: colors.white }]}>{p.name}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+          <Text style={[s.label, { marginTop: 12 }]}>Distancia máxima</Text>
+          <View style={s.chips}>
+            {RADII.map((r) => (
+              <Pressable key={r} style={[s.chip, radius === r && { backgroundColor: colors.primary, borderColor: colors.primary }]} onPress={() => setRadius(r)}>
+                <Text style={[s.chipText, radius === r && { color: colors.white }]}>{r / 1000} km</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      )}
+
       <Pressable style={[s.searchBtn, loading && { opacity: 0.6 }]} onPress={run} disabled={loading}>
         <Ionicons name="search" size={22} color={colors.white} />
         <Text style={s.searchText}>{loading ? 'Buscando...' : 'Buscar'}</Text>
@@ -178,7 +247,10 @@ export default function Descubrir() {
       {loading && <ActivityIndicator style={{ marginTop: 16 }} color={colors.turquoise} />}
       {error && <Text style={s.error}>{error}</Text>}
       {searched && !loading && results.length === 0 && (
-        <Text style={s.noRes}>No se han encontrado resultados. Prueba con otro nombre u otras categorías.</Text>
+        <Text style={s.noRes}>No se han encontrado resultados. Prueba con otro nombre, otras categorías o más distancia.</Text>
+      )}
+      {mode === 'cerca' && searched && results.length > 0 && (
+        <Text style={s.noRes}>OpenStreetMap no ofrece fotos, precios ni valoraciones. Para reservar, usa la web del establecimiento si la tiene.</Text>
       )}
 
       {results.map((p) => {
@@ -194,6 +266,7 @@ export default function Descubrir() {
               <View style={{ flex: 1 }}>
                 <Text style={s.name}>{p.name}</Text>
                 <Text style={s.sub} numberOfLines={isOpen ? undefined : 2}>
+                  {p.distanceM !== undefined ? `${formatDistance(p.distanceM)} · ` : ''}
                   {cat.label}{p.address ? ` · ${p.address}` : ''}
                 </Text>
               </View>
@@ -207,6 +280,9 @@ export default function Descubrir() {
                     <Text style={[s.detail, { color: colors.primary, textDecorationLine: 'underline' }]}>Abrir página web</Text>
                   </Pressable>
                 ) : null}
+                <Pressable onPress={() => openDirections(p.latitude, p.longitude, p.name)}>
+                  <Text style={[s.detail, { color: colors.primary, textDecorationLine: 'underline' }]}>Cómo llegar</Text>
+                </Pressable>
                 {!p.openingHours && !p.website ? <Text style={s.detail}>OpenStreetMap no tiene más información de este lugar.</Text> : null}
               </View>
             )}
@@ -234,7 +310,7 @@ const s = StyleSheet.create({
   modes: { flexDirection: 'row', backgroundColor: colors.turquoiseLight, borderRadius: 14, padding: 4, marginBottom: 14 },
   mode: { flex: 1, paddingVertical: 11, borderRadius: 11, alignItems: 'center' },
   modeOn: { backgroundColor: colors.primary },
-  modeText: { fontSize: 14, fontWeight: '700', color: colors.primary },
+  modeText: { fontSize: 13, fontWeight: '700', color: colors.primary },
   input: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, color: colors.text },
   switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
   switchText: { flex: 1, fontSize: 14, color: colors.text, marginRight: 8 },
@@ -245,7 +321,7 @@ const s = StyleSheet.create({
   searchText: { color: colors.white, fontSize: 17, fontWeight: '700' },
   hint: { textAlign: 'center', color: colors.muted, fontSize: 12, marginTop: 6 },
   error: { color: colors.danger, marginTop: 14, fontSize: 14, lineHeight: 20 },
-  noRes: { color: colors.muted, marginTop: 14, fontSize: 14 },
+  noRes: { color: colors.muted, marginTop: 14, fontSize: 14, lineHeight: 20 },
   card: { backgroundColor: colors.white, borderRadius: 16, borderWidth: 1, borderColor: colors.border, marginTop: 12, overflow: 'hidden' },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
   icon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },

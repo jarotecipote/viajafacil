@@ -169,3 +169,8 @@ export async function listOsmIds(tripId: number): Promise<string[]> {
   const rows = await db.getAllAsync<{ osmId: string }>('SELECT osmId FROM places WHERE tripId = ? AND osmId IS NOT NULL', [tripId]);
   return rows.map((r) => r.osmId);
 }
+
+export async function updatePlaceCoords(id: number, latitude: number, longitude: number) {
+  const db = await getDb();
+  await db.runAsync('UPDATE places SET latitude = ?, longitude = ? WHERE id = ?', [latitude, longitude, id]);
+}

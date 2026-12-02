@@ -4,7 +4,9 @@ import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../src/theme';
 import { CATEGORIES } from '../src/categories';
-import { createPlace, getPlace, updatePlace, deletePlace } from '../src/db';
+import { createPlace, getPlace, updatePlace, deletePlace, updatePlaceCoords, getTrip } from '../src/db';
+import { searchByName, SearchError } from '../src/search';
+import { openDirections } from '../src/maps';
 
 export default function LugarForm() {
   const { tripId, placeId } = useLocalSearchParams<{ tripId: string; placeId?: string }>();
@@ -16,6 +18,8 @@ export default function LugarForm() {
   const [notes, setNotes] = useState('');
   const [website, setWebsite] = useState<string | null>(null);
   const [hours, setHours] = useState<string | null>(null);
+  const [coords, setCoords] = useState<{ lat: number; lon: number } | null>(null);
+  const [locating, setLocating] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -29,6 +33,7 @@ export default function LugarForm() {
         setNotes(p.notes ?? '');
         setWebsite(p.website);
         setHours(p.openingHours);
+        if (p.latitude !== null && p.longitude !== null) setCoords({ lat: p.latitude, lon: p.longitude });
       })
       .catch(() => Alert.alert('Error', 'No se pudo cargar el lugar.'));
   }, [placeId]);
@@ -45,6 +50,38 @@ export default function LugarForm() {
       Alert.alert('Error', 'No se pudo guardar el lugar. Inténtalo de nuevo.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const locate = async () => {
+    if (!name.trim()) return Alert.alert('Falta el nombre', 'Escribe el nombre del lugar para poder localizarlo.');
+    try {
+      setLocating(true);
+      const trip = await getTrip(Number(tripId));
+      const q = [name.trim(), address.trim(), trip?.destination].filter(Boolean).join(', ');
+      const found = await searchByName(q);
+      if (found.length === 0) {
+        return Alert.alert('Sin resultados', 'No se ha encontrado ese lugar. Prueba a escribir una dirección más completa.');
+      }
+      const f = found[0];
+      Alert.alert('¿Es este lugar?', `${f.name}\n${f.address ?? ''}`, [
+        { text: 'No', style: 'cancel' },
+        {
+          text: 'Sí, es este',
+          onPress: async () => {
+            try {
+              await updatePlaceCoords(Number(placeId), f.latitude, f.longitude);
+              setCoords({ lat: f.latitude, lon: f.longitude });
+            } catch {
+              Alert.alert('Error', 'No se pudo guardar la ubicación.');
+            }
+          },
+        },
+      ]);
+    } catch (e) {
+      Alert.alert('No se pudo localizar', e instanceof SearchError ? e.message : 'Ha ocurrido un error inesperado.');
+    } finally {
+      setLocating(false);
     }
   };
 
@@ -91,6 +128,18 @@ export default function LugarForm() {
         <Text style={[s.label, { marginTop: 14 }]}>Notas (opcional)</Text>
         <TextInput style={[s.input, { height: 100, textAlignVertical: 'top' }]} value={notes} onChangeText={setNotes} multiline placeholder="Horarios, ideas, qué quieres ver..." placeholderTextColor={colors.muted} />
 
+        {editing && coords && (
+          <Pressable style={s.mapBtn} onPress={() => openDirections(coords.lat, coords.lon, name)}>
+            <Ionicons name="navigate" size={18} color={colors.primary} />
+            <Text style={s.mapBtnText}>Cómo llegar</Text>
+          </Pressable>
+        )}
+        {editing && !coords && (
+          <Pressable style={[s.mapBtn, locating && { opacity: 0.6 }]} onPress={locate} disabled={locating}>
+            <Ionicons name="location" size={18} color={colors.primary} />
+            <Text style={s.mapBtnText}>{locating ? 'Buscando...' : 'Localizar en el mapa (necesita Internet)'}</Text>
+          </Pressable>
+        )}
         {hours ? <Text style={s.info}>Horario: {hours}</Text> : null}
         {website ? (
           <Pressable onPress={() => Linking.openURL(/^https?:\/\//i.test(website) ? website : `https://${website}`).catch(() => Alert.alert('No se pudo abrir el enlace'))}>
@@ -118,6 +167,8 @@ const s = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 9 },
   chipText: { fontSize: 14, fontWeight: '600', color: colors.text },
+  mapBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1, borderColor: colors.primary, borderRadius: 14, paddingVertical: 12, marginTop: 18 },
+  mapBtnText: { color: colors.primary, fontSize: 15, fontWeight: '700' },
   info: { fontSize: 14, color: colors.text, marginTop: 14 },
   btn: { backgroundColor: colors.turquoise, borderRadius: 16, paddingVertical: 16, alignItems: 'center', marginTop: 22 },
   btnText: { color: colors.white, fontSize: 17, fontWeight: '700' },
